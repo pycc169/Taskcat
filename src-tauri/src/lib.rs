@@ -569,7 +569,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let new_item = MenuItem::with_id(app, "new", "新建提醒", true, None::<&str>)?;
     let preview_item = MenuItem::with_id(app, "preview", "测试悬浮提醒", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出提醒猫", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "退出 Taskcat", true, None::<&str>)?;
     let menu = Menu::new(app)?;
     menu.append(&open_item)?;
     menu.append(&new_item)?;
@@ -579,7 +579,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
-        .tooltip("提醒猫")
+        .tooltip("Taskcat")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main_window(app),
@@ -1479,7 +1479,7 @@ pub fn run() {
             finish_countdown_icon_drag
         ])
         .run(tauri::generate_context!())
-        .expect("error while running 提醒猫");
+        .expect("error while running Taskcat");
 }
 
 #[cfg(test)]
@@ -1489,7 +1489,7 @@ mod tests {
     #[test]
     fn reminders_keep_user_order_on_save() {
         let dir = std::env::temp_dir().join(format!(
-            "tixingmao-order-{}",
+            "taskcat-order-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).expect("temp dir should be writable");
@@ -1523,7 +1523,7 @@ mod tests {
     #[test]
     fn calendar_override_file_round_trip() {
         let dir = std::env::temp_dir().join(format!(
-            "tixingmao-overrides-{}",
+            "taskcat-overrides-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).expect("temp dir should be writable");

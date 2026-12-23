@@ -1,22 +1,26 @@
-﻿# 提醒猫 · Windows 绿色便携版打包
-# 前提：先执行 npx tauri build --no-bundle 生成 src-tauri/target/release/tixingmao.exe
+﻿# Taskcat · Windows 绿色便携版打包
+# 前提：先执行 npx tauri build --no-bundle 生成 src-tauri/target/release/taskcat.exe
 # exe 已把前端资源全部内嵌，解压即用，不写注册表、不联网。
 $ErrorActionPreference = 'Stop'
 
-$version = '1.0.1'
+$version = '1.0.2'
 $root = Split-Path -Parent $PSScriptRoot
-$exeSrc = Join-Path $root 'src-tauri/target/release/tixingmao.exe'
+$exeSrc = @(
+  (Join-Path $root 'src-tauri/target/release/taskcat.exe'),
+  (Join-Path $root 'src-tauri/target/release/Taskcat.exe'),
+  (Join-Path $root 'src-tauri/target/release/tixingmao.exe')
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
 $releaseDir = Join-Path $root 'release'
-$folderName = "Tixingmao-$version-portable-win-x64"
+$folderName = "Taskcat-$version-portable-win-x64"
 $outDir = Join-Path $releaseDir $folderName
 $zipPath = Join-Path $releaseDir "$folderName.zip"
 
-if (-not (Test-Path $exeSrc)) {
-  throw "未找到编译产物：$exeSrc`n请先运行：npx tauri build --no-bundle"
+if (-not $exeSrc) {
+  throw "未找到编译产物：src-tauri/target/release/taskcat.exe`n请先运行：npx tauri build --no-bundle"
 }
 
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-Copy-Item $exeSrc (Join-Path $outDir '提醒猫.exe') -Force
+Copy-Item $exeSrc (Join-Path $outDir 'Taskcat.exe') -Force
 # MinGW 工具链构建的 exe 依赖同目录的 WebView2Loader.dll（MSVC 构建会静态链接）
 $loaderCandidates = @(
   (Join-Path $root 'src-tauri/target/release/WebView2Loader.dll')
@@ -41,12 +45,12 @@ foreach ($name in @('README.md', 'LICENSE', 'LICENSE.zh-CN.md', 'THIRD_PARTY_NOT
 # 使用说明用 UTF-8 BOM，记事本直接打开不乱码
 $notePath = Join-Path $outDir ([char]0x4f7f + [char]0x7528 + [char]0x8bf4 + [char]0x660e + '.txt')
 $note = @"
-提醒猫 · 绿色版 v$version
+Taskcat · 绿色版 v$version
 ========================================
 
 【运行】
-双击「提醒猫.exe」即可，不用安装、不写注册表、不联网。
-关闭主窗口不会退出，提醒猫会继续在桌面右下角托盘里运行。
+双击「Taskcat.exe」即可，不用安装、不写注册表、不联网。
+关闭主窗口不会退出，Taskcat 会继续在桌面右下角托盘里运行。
 
 【新建提醒】
 点右上角「新建提醒」，起个名字，选方式：
@@ -70,6 +74,7 @@ $note = @"
   · ▶ / ⏸ 开始或暂停，↺ 复位到设定时长
   · 倒计时结束时悬浮窗会重新显示并循环播放默认提示音，点复位、重新开始或右上角 × 停止
   · 右上角 × 只隐藏悬浮窗，倒计时仍在后台继续；完成后会再次弹出
+  · 悬浮窗右上角可点击「收为小圆图标」手动缩小，小圆图标靠近桌面边缘会自动贴边，单击展开或按住拖动换位置
   · 左上角按钮可打开主界面；主界面「我的倒计时」列表可以开始/暂停、复位、编辑、删除或重新显示悬浮窗
 
 【猫咪出现】
@@ -78,7 +83,7 @@ $note = @"
 想先看效果，点「预览猫咪」。
 
 【托盘】
-右键托盘图标：打开提醒列表 / 新建提醒 / 测试悬浮提醒 / 退出提醒猫。
+右键托盘图标：打开提醒列表 / 新建提醒 / 测试悬浮提醒 / 退出 Taskcat。
 左键单击托盘图标：打开提醒列表。
 
 【数据】

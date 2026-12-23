@@ -250,7 +250,7 @@ onUnmounted(() => {
       >
         ×
       </button>
-      <p class="notice-eyebrow">提醒猫来啦</p>
+      <p class="notice-eyebrow">Taskcat 来啦</p>
       <h2 class="notice-title">{{ reminder.title }}</h2>
       <p v-if="reminder.message" class="notice-message">{{ reminder.message }}</p>
       <div class="notice-actions">

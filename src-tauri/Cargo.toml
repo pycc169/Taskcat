@@ -1,13 +1,13 @@
 [package]
-name = "tixingmao"
-version = "1.0.1"
+name = "taskcat"
+version = "1.0.2"
 description = "A quiet desktop reminder that sends a little cat at the right time"
 authors = ["ilpz"]
 edition = "2021"
 rust-version = "1.90"
 
 [lib]
-name = "tixingmao_lib"
+name = "taskcat_lib"
 # 桌面端只需要 rlib；MinGW 工具链下 cdylib 会因导出符号过多导致 ld 报 export ordinal too large
 crate-type = ["rlib"]
 

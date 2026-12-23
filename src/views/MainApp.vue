@@ -321,7 +321,7 @@ async function save() {
     await load();
     resetForm();
     editorOpen.value = false;
-    showSuccess(wasEditing ? "提醒已经更新" : "提醒猫记住了");
+    showSuccess(wasEditing ? "提醒已经更新" : "Taskcat 记住了");
   } catch (cause) {
     formError.value = String(cause);
   } finally {
@@ -901,7 +901,7 @@ onUnmounted(() => {
           </svg>
         </div>
         <div>
-          <p class="eyebrow">提醒猫 · Tixingmao</p>
+          <p class="eyebrow">Taskcat · 桌面提醒</p>
           <h1>轻轻提醒你一下</h1>
           <p class="brand-subtitle">平时安静待在托盘里，到点让猫咪来叫你。</p>
         </div>
@@ -1375,7 +1375,7 @@ onUnmounted(() => {
             <h3>关于与许可</h3>
           </div>
           <p class="settings-hint">
-            提醒猫 v1.0.1 · 依据 MIT 许可开放源码，数据只留在本机。
+            Taskcat v1.0.2 · 依据 MIT 许可开放源码，数据只留在本机。
           </p>
           <button type="button" class="text-button import-link" @click="aboutOpen = true">查看完整说明与第三方声明 →</button>
         </div>
@@ -1391,7 +1391,7 @@ onUnmounted(() => {
       <div class="modal-card modal-about" role="dialog" aria-modal="true" aria-labelledby="about-title">
         <div class="modal-header">
           <div>
-            <h2 id="about-title">关于提醒猫</h2>
+            <h2 id="about-title">关于 Taskcat</h2>
             <p class="modal-subtitle">一只安静待在托盘、到点来提醒你的小猫。</p>
           </div>
           <button type="button" class="icon-button modal-close" aria-label="关闭" @click="aboutOpen = false">×</button>
@@ -1406,7 +1406,7 @@ onUnmounted(() => {
         </div>
 
         <div class="about-brand">
-          <img class="inkdot-mark" src="/tixingmao-icon.png" alt="蓝胖子标志" width="48" height="48" />
+          <img class="inkdot-mark" src="/taskcat-icon.png" alt="Taskcat 标志" width="48" height="48" />
           <div>
             <div class="about-brand-name">蓝胖子</div>
             <div class="about-brand-tagline">小工具，一点就够用</div>
@@ -1414,8 +1414,8 @@ onUnmounted(() => {
         </div>
 
         <dl class="about-meta">
-          <div><dt>应用名称</dt><dd>提醒猫 <span class="about-badge">开源</span></dd></div>
-          <div><dt>版本</dt><dd>v1.0.1</dd></div>
+          <div><dt>应用名称</dt><dd>Taskcat <span class="about-badge">开源</span></dd></div>
+          <div><dt>版本</dt><dd>v1.0.2</dd></div>
           <div><dt>品牌</dt><dd>蓝胖子</dd></div>
           <div><dt>作者</dt><dd>ilpz</dd></div>
           <div><dt>许可</dt><dd>MIT 开源许可（LICENSE / LICENSE.zh-CN.md）</dd></div>
@@ -1502,7 +1502,7 @@ onUnmounted(() => {
     </div>
 
     <footer class="footer-note">
-      <span>关闭主窗口不会退出，提醒猫会继续在托盘运行。</span>
+      <span>关闭主窗口不会退出，Taskcat 会继续在托盘运行。</span>
       <span>按住卡片左侧的圆点可以拖动排序。</span>
       <span>右键托盘图标可以打开列表或退出。</span>
     </footer>

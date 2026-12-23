@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""生成提醒猫（Tixingmao）桌面应用图标全套。透明底、暖橙猫头、双描边（浅环+深棕环）保证深浅背景都清晰。"""
+"""生成 Taskcat 桌面应用图标全套。透明底、暖橙猫头、双描边（浅环+深棕环）保证深浅背景都清晰。"""
 import io
 import os
 from PIL import Image, ImageDraw, ImageFilter
