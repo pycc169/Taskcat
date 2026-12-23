@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for the main window, reminder overlay and countdown widget",
+  "windows": ["main", "overlay", "countdown"],
+  "permissions": ["core:default", "core:window:allow-start-dragging", "opener:default"]
+}
+
