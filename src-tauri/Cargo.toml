@@ -1,6 +1,6 @@
 [package]
 name = "taskcat"
-version = "1.0.2"
+version = "1.0.3"
 description = "A quiet desktop reminder that sends a little cat at the right time"
 authors = ["ilpz"]
 edition = "2021"

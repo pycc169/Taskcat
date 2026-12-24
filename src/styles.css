@@ -1841,6 +1841,77 @@ body.countdown-body {
   white-space: nowrap;
 }
 
+.countdown-time.is-editable {
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.countdown-time.is-editable:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.countdown-time-editor {
+  margin: 8px 0 13px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.countdown-time-editor.is-invalid {
+  animation: countdown-time-shake 360ms ease;
+}
+
+.countdown-time-editor.is-invalid .countdown-time-input {
+  border-color: rgba(235, 110, 96, 0.85);
+  color: #ffb4aa;
+}
+
+.countdown-time-input {
+  width: 34px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #ece7e1;
+  font: inherit;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  caret-color: #e8b169;
+  user-select: text;
+}
+
+.countdown-time-input:focus {
+  border-color: rgba(232, 177, 105, 0.75);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.countdown-time-colon {
+  margin: 0 1px;
+  color: rgba(236, 231, 225, 0.72);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@keyframes countdown-time-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-2px); }
+}
+
 .countdown-controls {
   display: flex;
   align-items: center;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import whistleUrl from "../assets/samsung-whistle.mp3";
@@ -12,6 +12,19 @@ const now = ref(Date.now());
 const busy = ref(false);
 const volumeSetting = ref(100);
 const collapsed = ref(false);
+
+const editing = ref(false);
+const editHours = ref("00");
+const editMinutes = ref("00");
+const editSeconds = ref("00");
+const editInvalid = ref(false);
+const editorEl = ref<HTMLElement | null>(null);
+let editInvalidTimer: number | undefined;
+
+const canEditTime = computed(() => {
+  const item = countdown.value;
+  return !!item && !item.running && !busy.value && !editing.value;
+});
 
 let clockTimer: number | undefined;
 let unlistenChanged: UnlistenFn | undefined;
@@ -122,6 +135,7 @@ async function reset() {
   const item = countdown.value;
   if (!item || busy.value) return;
   busy.value = true;
+  editing.value = false;
   stopSound();
   try {
     const updated = await invoke<Countdown>("reset_countdown", { id: item.id });
@@ -129,6 +143,109 @@ async function reset() {
   } finally {
     busy.value = false;
   }
+}
+
+function flashEditInvalid() {
+  editInvalid.value = true;
+  if (editInvalidTimer) window.clearTimeout(editInvalidTimer);
+  editInvalidTimer = window.setTimeout(() => {
+    editInvalid.value = false;
+    editInvalidTimer = undefined;
+  }, 360);
+}
+
+async function beginEditTime() {
+  const item = countdown.value;
+  if (!item || item.running || busy.value || editing.value) return;
+  if (item.finished) stopSound();
+  const total = displaySeconds.value;
+  editHours.value = pad(Math.floor(total / 3600));
+  editMinutes.value = pad(Math.floor((total % 3600) / 60));
+  editSeconds.value = pad(total % 60);
+  editing.value = true;
+  await nextTick();
+  const first = editorEl.value?.querySelector<HTMLInputElement>("input");
+  first?.focus();
+  first?.select();
+}
+
+function sanitizeTimePart(value: string, max: number) {
+  const digits = value.replace(/\D/g, "").slice(0, 2);
+  if (!digits) return "";
+  return String(Math.min(max, Number(digits))).padStart(digits.length === 2 ? 2 : 1, "0");
+}
+
+function onTimePartInput(part: "h" | "m" | "s", event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (part === "h") editHours.value = sanitizeTimePart(input.value, 99);
+  else if (part === "m") editMinutes.value = sanitizeTimePart(input.value, 59);
+  else editSeconds.value = sanitizeTimePart(input.value, 59);
+}
+
+function nudgeTimePart(part: "h" | "m" | "s", delta: number) {
+  const target =
+    part === "h" ? editHours : part === "m" ? editMinutes : editSeconds;
+  const max = part === "h" ? 99 : 59;
+  const current = Number(target.value || "0");
+  target.value = pad(Math.max(0, Math.min(max, current + delta)));
+}
+
+function onTimePartKeydown(part: "h" | "m" | "s", event: KeyboardEvent) {
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    nudgeTimePart(part, 1);
+    (event.target as HTMLInputElement).select();
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    nudgeTimePart(part, -1);
+    (event.target as HTMLInputElement).select();
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    void commitEditTime();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    cancelEditTime();
+  }
+}
+
+function cancelEditTime() {
+  editing.value = false;
+  editInvalid.value = false;
+}
+
+async function commitEditTime() {
+  const item = countdown.value;
+  if (!editing.value || !item) return;
+  const total =
+    Number(editHours.value || "0") * 3600 +
+    Number(editMinutes.value || "0") * 60 +
+    Number(editSeconds.value || "0");
+  if (total < 1 || total > 99 * 3600 + 59 * 60 + 59) {
+    flashEditInvalid();
+    return;
+  }
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    const updated = await invoke<Countdown>("update_countdown", {
+      id: item.id,
+      title: item.title,
+      durationSeconds: total
+    });
+    editing.value = false;
+    applyCountdown(updated);
+  } catch {
+    flashEditInvalid();
+  } finally {
+    busy.value = false;
+  }
+}
+
+function onEditorFocusOut(event: FocusEvent) {
+  if (!editing.value) return;
+  const next = event.relatedTarget as Node | null;
+  if (next && editorEl.value?.contains(next)) return;
+  void commitEditTime();
 }
 
 async function openMain() {
@@ -243,6 +360,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (clockTimer) window.clearInterval(clockTimer);
+  if (editInvalidTimer) window.clearTimeout(editInvalidTimer);
   window.removeEventListener("pointermove", onIconPointerMove);
   window.removeEventListener("pointerup", onIconPointerUp);
   window.removeEventListener("pointercancel", onIconPointerCancel);
@@ -294,7 +412,56 @@ onUnmounted(() => {
     </div>
 
     <p class="countdown-title" data-tauri-drag-region>{{ countdown?.title || "倒计时" }}</p>
-    <div class="countdown-time" data-tauri-drag-region>{{ displayTime }}</div>
+    <div
+      v-if="editing"
+      ref="editorEl"
+      class="countdown-time-editor"
+      :class="{ 'is-invalid': editInvalid }"
+      @focusout="onEditorFocusOut"
+    >
+      <input
+        class="countdown-time-input"
+        :value="editHours"
+        type="text"
+        inputmode="numeric"
+        maxlength="2"
+        aria-label="小时"
+        @input="onTimePartInput('h', $event)"
+        @keydown="onTimePartKeydown('h', $event)"
+        @wheel.prevent="nudgeTimePart('h', $event.deltaY < 0 ? 1 : -1)"
+      />
+      <span class="countdown-time-colon">:</span>
+      <input
+        class="countdown-time-input"
+        :value="editMinutes"
+        type="text"
+        inputmode="numeric"
+        maxlength="2"
+        aria-label="分钟"
+        @input="onTimePartInput('m', $event)"
+        @keydown="onTimePartKeydown('m', $event)"
+        @wheel.prevent="nudgeTimePart('m', $event.deltaY < 0 ? 1 : -1)"
+      />
+      <span class="countdown-time-colon">:</span>
+      <input
+        class="countdown-time-input"
+        :value="editSeconds"
+        type="text"
+        inputmode="numeric"
+        maxlength="2"
+        aria-label="秒"
+        @input="onTimePartInput('s', $event)"
+        @keydown="onTimePartKeydown('s', $event)"
+        @wheel.prevent="nudgeTimePart('s', $event.deltaY < 0 ? 1 : -1)"
+      />
+    </div>
+    <div
+      v-else
+      class="countdown-time"
+      :class="{ 'is-editable': canEditTime }"
+      :title="canEditTime ? '点击调整时间' : undefined"
+      @click="beginEditTime"
+    >{{ displayTime }}</div>
 
     <div class="countdown-controls">
       <button

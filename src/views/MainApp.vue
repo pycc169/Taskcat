@@ -1375,7 +1375,7 @@ onUnmounted(() => {
             <h3>关于与许可</h3>
           </div>
           <p class="settings-hint">
-            Taskcat v1.0.2 · 依据 MIT 许可开放源码，数据只留在本机。
+            Taskcat v1.0.3 · 依据 MIT 许可开放源码，数据只留在本机。
           </p>
           <button type="button" class="text-button import-link" @click="aboutOpen = true">查看完整说明与第三方声明 →</button>
         </div>
@@ -1415,7 +1415,7 @@ onUnmounted(() => {
 
         <dl class="about-meta">
           <div><dt>应用名称</dt><dd>Taskcat <span class="about-badge">开源</span></dd></div>
-          <div><dt>版本</dt><dd>v1.0.2</dd></div>
+          <div><dt>版本</dt><dd>v1.0.3</dd></div>
           <div><dt>品牌</dt><dd>蓝胖子</dd></div>
           <div><dt>作者</dt><dd>ilpz</dd></div>
           <div><dt>许可</dt><dd>MIT 开源许可（LICENSE / LICENSE.zh-CN.md）</dd></div>
