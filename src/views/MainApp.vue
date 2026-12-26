@@ -27,6 +27,8 @@ const editingId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
 const overlayPosition = ref<OverlayPosition>("bottomRight");
 const volume = ref(100);
+const autostartEnabled = ref(false);
+const savingAutostart = ref(false);
 const editorOpen = ref(false);
 const settingsOpen = ref(false);
 const aboutOpen = ref(false);
@@ -198,12 +200,13 @@ function showSuccess(message: string) {
 async function load() {
   error.value = "";
   try {
-    const [items, info, position, overrides, savedVolume, cdItems, activeCd] = await Promise.all([
+    const [items, info, position, overrides, savedVolume, savedAutostart, cdItems, activeCd] = await Promise.all([
       invoke<Reminder[]>("list_reminders"),
       invoke<CalendarInfo>("calendar_info"),
       invoke<OverlayPosition>("get_overlay_position"),
       invoke<CalendarOverride[]>("list_calendar_overrides"),
       invoke<number>("get_volume"),
+      invoke<boolean>("get_autostart").catch(() => false),
       invoke<Countdown[]>("list_countdowns"),
       invoke<Countdown | null>("get_active_countdown")
     ]);
@@ -212,6 +215,7 @@ async function load() {
     overlayPosition.value = position;
     calendarOverrides.value = overrides;
     volume.value = savedVolume;
+    autostartEnabled.value = savedAutostart;
     countdowns.value = cdItems;
     activeCountdownId.value = activeCd?.id ?? null;
     void refreshOverridePreview();
@@ -485,6 +489,21 @@ async function changeVolume() {
     showSuccess(`提示音音量已调整为 ${value}%`);
   } catch (cause) {
     error.value = String(cause);
+  }
+}
+
+async function toggleAutostart() {
+  if (savingAutostart.value) return;
+  const target = !autostartEnabled.value;
+  savingAutostart.value = true;
+  error.value = "";
+  try {
+    autostartEnabled.value = await invoke<boolean>("set_autostart", { enabled: target });
+    showSuccess(autostartEnabled.value ? "已开启开机启动" : "已关闭开机启动");
+  } catch (cause) {
+    error.value = String(cause);
+  } finally {
+    savingAutostart.value = false;
   }
 }
 
@@ -1310,6 +1329,26 @@ onUnmounted(() => {
         </div>
 
         <div class="settings-section">
+          <div class="settings-toggle-row">
+            <div>
+              <h3>开机启动</h3>
+              <p class="settings-hint">开启后登录系统会自动在托盘启动 Taskcat；软件启动时默认只显示托盘图标，不弹出主窗口。</p>
+            </div>
+            <button
+              type="button"
+              class="switch"
+              :class="{ 'is-on': autostartEnabled }"
+              :disabled="savingAutostart"
+              :aria-label="autostartEnabled ? '关闭开机启动' : '开启开机启动'"
+              :aria-pressed="autostartEnabled"
+              @click="toggleAutostart"
+            >
+              <span></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-section">
           <div class="settings-section-heading">
             <h3>法定节假日与调休</h3>
             <div class="settings-section-actions">
@@ -1375,7 +1414,7 @@ onUnmounted(() => {
             <h3>关于与许可</h3>
           </div>
           <p class="settings-hint">
-            Taskcat v1.0.3 · 依据 MIT 许可开放源码，数据只留在本机。
+            Taskcat v1.0.4 · 依据 MIT 许可开放源码，数据只留在本机。
           </p>
           <button type="button" class="text-button import-link" @click="aboutOpen = true">查看完整说明与第三方声明 →</button>
         </div>
@@ -1415,7 +1454,7 @@ onUnmounted(() => {
 
         <dl class="about-meta">
           <div><dt>应用名称</dt><dd>Taskcat <span class="about-badge">开源</span></dd></div>
-          <div><dt>版本</dt><dd>v1.0.3</dd></div>
+          <div><dt>版本</dt><dd>v1.0.4</dd></div>
           <div><dt>品牌</dt><dd>蓝胖子</dd></div>
           <div><dt>作者</dt><dd>ilpz</dd></div>
           <div><dt>许可</dt><dd>MIT 开源许可（LICENSE / LICENSE.zh-CN.md）</dd></div>

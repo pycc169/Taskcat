@@ -90,7 +90,7 @@ function resume() {
   isPaused.value = false;
 }
 
-async function closeReminder() {
+async function completeReminder() {
   if (!reminder.value || closing.value) return;
   closing.value = true;
   stopSound();
@@ -241,15 +241,6 @@ onUnmounted(() => {
           <path d="m16 9 5 6M21 9l-5 6" />
         </svg>
       </button>
-      <button
-        type="button"
-        class="close-button"
-        :disabled="closing"
-        aria-label="关闭提醒"
-        @click="closeReminder"
-      >
-        ×
-      </button>
       <p class="notice-eyebrow">Taskcat 来啦</p>
       <h2 class="notice-title">{{ reminder.title }}</h2>
       <p v-if="reminder.message" class="notice-message">{{ reminder.message }}</p>
@@ -258,12 +249,15 @@ onUnmounted(() => {
           打开主界面
         </button>
         <button type="button" class="notice-action is-primary" :disabled="closing" @click="act('snooze')">
-          半小时再叫我
+          半小时后叫我
+        </button>
+        <button type="button" class="notice-action" :disabled="closing" @click="completeReminder">
+          已完成
         </button>
       </div>
     </section>
 
-    <span class="hover-hint">移开鼠标继续，点 × 关闭</span>
+    <span class="hover-hint">移开鼠标继续，点「已完成」关闭</span>
   </div>
 </template>
 

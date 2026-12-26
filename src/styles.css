@@ -964,6 +964,17 @@ body.is-dragging-card .drag-handle {
   font-size: 11px;
 }
 
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.settings-toggle-row .switch {
+  margin-top: 0;
+}
+
 .import-link {
   padding: 0;
   font-size: 11px;
@@ -1454,14 +1465,15 @@ body.overlay-body {
   cursor: default;
 }
 
-.close-button,
 .mute-button {
   position: absolute;
   top: 10px;
+  right: 10px;
   width: 30px;
   height: 30px;
   display: grid;
   place-items: center;
+  padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
@@ -1472,16 +1484,6 @@ body.overlay-body {
   transform: scale(0.82);
   pointer-events: none;
   transition: opacity 160ms ease, transform 160ms ease, background 160ms ease, color 160ms ease;
-}
-
-.close-button {
-  right: 10px;
-  font-size: 18px;
-}
-
-.mute-button {
-  right: 46px;
-  padding: 0;
 }
 
 .mute-button svg {
@@ -1495,14 +1497,11 @@ body.overlay-body {
   color: #e8b169;
 }
 
-.close-button:hover,
 .mute-button:hover {
   background: rgba(255, 255, 255, 0.18);
 }
 
-.overlay-shell:hover .close-button,
 .overlay-shell:hover .mute-button,
-.overlay-shell:focus-within .close-button,
 .overlay-shell:focus-within .mute-button {
   opacity: 1;
   transform: scale(1);

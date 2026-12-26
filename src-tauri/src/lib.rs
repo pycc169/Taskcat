@@ -13,6 +13,7 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct StoreFile {
@@ -664,6 +665,30 @@ fn get_volume(state: State<AppState>) -> Result<u8, String> {
         .lock()
         .map(|value| *value)
         .map_err(|_| "提示音音量设置暂时不可用".to_string())
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|error| format!("无法读取开机启动设置：{error}"))
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool, app: AppHandle) -> Result<bool, String> {
+    let autolaunch = app.autolaunch();
+    if enabled {
+        autolaunch
+            .enable()
+            .map_err(|error| format!("无法开启开机启动：{error}"))?;
+    } else {
+        autolaunch
+            .disable()
+            .map_err(|error| format!("无法关闭开机启动：{error}"))?;
+    }
+    autolaunch
+        .is_enabled()
+        .map_err(|error| format!("无法确认开机启动设置：{error}"))
 }
 
 #[tauri::command]
@@ -1411,6 +1436,10 @@ pub fn run() {
         .filter(|id| countdowns.iter().any(|item| &item.id == id));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             reminders: Mutex::new(reminders),
@@ -1454,6 +1483,8 @@ pub fn run() {
             set_overlay_position,
             get_volume,
             set_volume,
+            get_autostart,
+            set_autostart,
             save_reminder,
             set_reminder_enabled,
             reorder_reminders,
