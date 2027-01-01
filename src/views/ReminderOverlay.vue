@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import whistleUrl from "../assets/samsung-whistle.mp3";
@@ -12,8 +12,25 @@ const isPaused = ref(false);
 const closing = ref(false);
 const muted = ref(false);
 const volumeSetting = ref(100);
+const snoozeMinutes = ref(30);
+const cardRef = ref<HTMLElement | null>(null);
+const sceneRef = ref<HTMLElement | null>(null);
+let resizeObserver: ResizeObserver | undefined;
 let unlisten: UnlistenFn | undefined;
 let unlistenVolume: UnlistenFn | undefined;
+let unlistenSnooze: UnlistenFn | undefined;
+
+function formatSnoozeLabel(minutes: number) {
+  const value = Math.max(1, Math.round(minutes));
+  if (value === 30) return "半小时后叫我";
+  if (value < 60) return `${value}分钟后叫我`;
+  if (value % 60 === 0) return `${value / 60}小时后叫我`;
+  const hours = Math.floor(value / 60);
+  const rest = value % 60;
+  return `${hours}小时${rest}分钟后叫我`;
+}
+
+const snoozeLabel = computed(() => formatSnoozeLabel(snoozeMinutes.value));
 let audio: HTMLAudioElement | null = null;
 let audioCtx: AudioContext | null = null;
 let gainNode: GainNode | null = null;
@@ -124,6 +141,34 @@ async function openMain() {
   }
 }
 
+function sendHitRects() {
+  const rects: number[][] = [];
+  for (const el of [cardRef.value, sceneRef.value]) {
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    rects.push(
+      [rect.left, rect.top, rect.right, rect.bottom].map(
+        (value) => Math.round(value * 10) / 10,
+      ),
+    );
+  }
+  void invoke("set_overlay_hit_rects", { rects }).catch(() => {});
+}
+
+watch(reminder, async (value) => {
+  if (!value) {
+    void invoke("set_overlay_hit_rects", { rects: [] }).catch(() => {});
+    return;
+  }
+  await nextTick();
+  sendHitRects();
+  if (cardRef.value && !resizeObserver && typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(() => sendHitRects());
+    resizeObserver.observe(cardRef.value);
+  }
+});
+
 onMounted(async () => {
   unlisten = await listen<Reminder>("reminder-due", (event) => {
     showReminder(event.payload);
@@ -131,6 +176,9 @@ onMounted(async () => {
   unlistenVolume = await listen<number>("volume-changed", (event) => {
     volumeSetting.value = event.payload;
     applyAudioState();
+  });
+  unlistenSnooze = await listen<number>("snooze-minutes-changed", (event) => {
+    snoozeMinutes.value = event.payload;
   });
   const active = await invoke<Reminder | null>("get_active_overlay");
   if (active && !reminder.value) showReminder(active);
@@ -140,12 +188,20 @@ onMounted(async () => {
   } catch {
     // 使用默认音量
   }
+  try {
+    snoozeMinutes.value = await invoke<number>("get_snooze_minutes");
+  } catch {
+    // 使用默认 30 分钟
+  }
 });
 
 onUnmounted(() => {
   stopSound();
+  resizeObserver?.disconnect();
+  void invoke("set_overlay_hit_rects", { rects: [] }).catch(() => {});
   if (unlisten) unlisten();
   if (unlistenVolume) unlistenVolume();
+  if (unlistenSnooze) unlistenSnooze();
   if (audioCtx) void audioCtx.close().catch(() => {});
 });
 </script>
@@ -160,7 +216,7 @@ onUnmounted(() => {
     @mouseenter="pause"
     @mouseleave="resume"
   >
-    <div class="overlay-scene" aria-hidden="true">
+    <div ref="sceneRef" class="overlay-scene" aria-hidden="true">
       <svg class="cat-illustration" viewBox="0 0 280 280">
         <ellipse cx="135" cy="249" rx="78" ry="14" fill="rgba(31, 22, 17, 0.16)" />
 
@@ -221,7 +277,7 @@ onUnmounted(() => {
       </svg>
     </div>
 
-    <section class="notice-card">
+    <section ref="cardRef" class="notice-card">
       <button
         type="button"
         class="mute-button"
@@ -249,7 +305,7 @@ onUnmounted(() => {
           打开主界面
         </button>
         <button type="button" class="notice-action is-primary" :disabled="closing" @click="act('snooze')">
-          半小时后叫我
+          {{ snoozeLabel }}
         </button>
         <button type="button" class="notice-action" :disabled="closing" @click="completeReminder">
           已完成

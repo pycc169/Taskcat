@@ -45,12 +45,22 @@ fn default_volume() -> u8 {
     100
 }
 
+const DEFAULT_SNOOZE_MINUTES: u32 = 30;
+const MIN_SNOOZE_MINUTES: u32 = 1;
+const MAX_SNOOZE_MINUTES: u32 = 1440;
+
+fn default_snooze_minutes() -> u32 {
+    DEFAULT_SNOOZE_MINUTES
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct SettingsFile {
     #[serde(default)]
     overlay_position: OverlayPosition,
     #[serde(default = "default_volume")]
     volume: u8,
+    #[serde(default = "default_snooze_minutes")]
+    snooze_minutes: u32,
     #[serde(default)]
     active_countdown_id: Option<String>,
 }
@@ -60,6 +70,7 @@ impl Default for SettingsFile {
         Self {
             overlay_position: OverlayPosition::default(),
             volume: default_volume(),
+            snooze_minutes: default_snooze_minutes(),
             active_countdown_id: None,
         }
     }
@@ -89,6 +100,8 @@ const COUNTDOWN_WIDTH: f64 = 192.0;
 const COUNTDOWN_HEIGHT: f64 = 176.0;
 const COUNTDOWN_COLLAPSED_SIZE: f64 = 44.0;
 const COUNTDOWN_ICON_SNAP_DISTANCE: f64 = 56.0;
+const OVERLAY_WIDTH: f64 = 352.0;
+const OVERLAY_HEIGHT: f64 = 288.0;
 
 #[derive(Debug, Default)]
 struct CountdownWindowState {
@@ -103,10 +116,13 @@ struct AppState {
     overrides_file: PathBuf,
     overlay_position: Mutex<OverlayPosition>,
     volume: Mutex<u8>,
+    snooze_minutes: Mutex<u32>,
     countdowns: Mutex<Vec<Countdown>>,
     countdowns_file: PathBuf,
     active_countdown: Mutex<Option<String>>,
     countdown_window: Mutex<CountdownWindowState>,
+    /// 提醒悬浮窗内可点击区域（逻辑像素坐标 [x1, y1, x2, y2]），其余透明区域鼠标穿透
+    overlay_hit_rects: Mutex<Vec<[f64; 4]>>,
 }
 
 fn app_data_file() -> PathBuf {
@@ -303,6 +319,10 @@ fn save_current_settings(state: &AppState) -> Result<(), String> {
         .volume
         .lock()
         .map_err(|_| "提示音音量设置暂时不可用".to_string())?;
+    let snooze_minutes = *state
+        .snooze_minutes
+        .lock()
+        .map_err(|_| "稍后提醒时间设置暂时不可用".to_string())?;
     let active_countdown_id = state
         .active_countdown
         .lock()
@@ -313,6 +333,7 @@ fn save_current_settings(state: &AppState) -> Result<(), String> {
         &SettingsFile {
             overlay_position,
             volume,
+            snooze_minutes,
             active_countdown_id,
         },
     )
@@ -357,8 +378,8 @@ fn position_overlay(window: &tauri::WebviewWindow, position: OverlayPosition) {
     let scale = monitor.scale_factor();
     let monitor_size = monitor.size();
     let monitor_position = monitor.position();
-    let width = (440.0 * scale) as i32;
-    let height = (360.0 * scale) as i32;
+    let width = (OVERLAY_WIDTH * scale) as i32;
+    let height = (OVERLAY_HEIGHT * scale) as i32;
     let margin_x = (20.0 * scale) as i32;
     let margin_top = (24.0 * scale) as i32;
     let margin_bottom = (56.0 * scale) as i32;
@@ -668,8 +689,39 @@ fn get_volume(state: State<AppState>) -> Result<u8, String> {
 }
 
 #[tauri::command]
-fn get_autostart(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch()
+fn get_snooze_minutes(state: State<AppState>) -> Result<u32, String> {
+    state
+        .snooze_minutes
+        .lock()
+        .map(|value| *value)
+        .map_err(|_| "稍后提醒时间设置暂时不可用".to_string())
+}
+
+#[tauri::command]
+fn set_snooze_minutes(
+    minutes: u32,
+    app: AppHandle,
+    state: State<AppState>,
+) -> Result<u32, String> {
+    if !(MIN_SNOOZE_MINUTES..=MAX_SNOOZE_MINUTES).contains(&minutes) {
+        return Err(format!(
+            "稍后提醒时间需在 {MIN_SNOOZE_MINUTES} 到 {MAX_SNOOZE_MINUTES} 分钟之间"
+        ));
+    }
+    {
+        let mut current = state
+            .snooze_minutes
+            .lock()
+            .map_err(|_| "稍后提醒时间设置暂时不可用".to_string())?;
+        *current = minutes;
+    }
+    save_current_settings(state.inner())?;
+    let _ = app.emit_to("overlay", "snooze-minutes-changed", minutes);
+    Ok(minutes)
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> Result<bool, String> {    app.autolaunch()
         .is_enabled()
         .map_err(|error| format!("无法读取开机启动设置：{error}"))
 }
@@ -1115,6 +1167,57 @@ fn set_reminder_enabled(
 }
 
 #[tauri::command]
+fn skip_reminder(
+    id: String,
+    app: AppHandle,
+    state: State<AppState>,
+) -> Result<Reminder, String> {
+    let now = reminder::now_cn();
+    let updated = {
+        let mut reminders = state
+            .reminders
+            .lock()
+            .map_err(|_| "提醒状态暂时不可用".to_string())?;
+        let item = reminders
+            .iter_mut()
+            .find(|item| item.id == id)
+            .ok_or_else(|| "提醒不存在".to_string())?;
+        if !item.enabled {
+            return Err("这条提醒已经暂停，无需跳过".to_string());
+        }
+        reminder::skip_next(item, now)?;
+        let updated = item.clone();
+        persist_reminders(&state.data_file, &reminders)?;
+        updated
+    };
+    notify_reminders_changed(&app);
+
+    let purge_overlay = {
+        let mut overlay = state
+            .overlay
+            .lock()
+            .map_err(|_| "悬浮提醒状态暂时不可用".to_string())?;
+        overlay.queue.retain(|item| item.id != id);
+        if overlay.current.as_ref().map(|item| item.id.as_str()) == Some(id.as_str()) {
+            overlay.current = None;
+            let should_show_next = !overlay.queue.is_empty();
+            drop(overlay);
+            Some(should_show_next)
+        } else {
+            None
+        }
+    };
+    if let Some(should_show_next) = purge_overlay {
+        if should_show_next {
+            show_next_overlay(&app);
+        } else {
+            hide_overlay(&app);
+        }
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
 fn reorder_reminders(
     ids: Vec<String>,
     state: State<AppState>,
@@ -1203,6 +1306,51 @@ fn preview_reminder(
 }
 
 #[tauri::command]
+fn set_overlay_hit_rects(
+    rects: Vec<[f64; 4]>,
+    state: State<AppState>,
+) -> Result<(), String> {
+    let mut current = state
+        .overlay_hit_rects
+        .lock()
+        .map_err(|_| "悬浮提醒点击区域暂时不可用".to_string())?;
+    *current = rects;
+    Ok(())
+}
+
+/// 轮询全局鼠标位置：仅当指针位于悬浮窗内可见卡片/小猫区域时接收鼠标事件，
+/// 其余透明区域通过 `set_ignore_cursor_events(true)` 让点击穿透到桌面。
+fn start_overlay_hit_test(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(30));
+        let Some(window) = app.get_webview_window("overlay") else {
+            continue;
+        };
+        if !window.is_visible().unwrap_or(false) {
+            continue;
+        }
+        let (Ok(origin), Ok(cursor)) = (window.outer_position(), window.cursor_position())
+        else {
+            continue;
+        };
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let x = (cursor.x - origin.x as f64) / scale;
+        let y = (cursor.y - origin.y as f64) / scale;
+        let over_interactive = app
+            .state::<AppState>()
+            .overlay_hit_rects
+            .lock()
+            .map(|rects| {
+                rects
+                    .iter()
+                    .any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3])
+            })
+            .unwrap_or(false);
+        let _ = window.set_ignore_cursor_events(!over_interactive);
+    });
+}
+
+#[tauri::command]
 fn get_active_overlay(state: State<AppState>) -> Result<Option<Reminder>, String> {
     let overlay = state
         .overlay
@@ -1242,6 +1390,10 @@ fn dismiss_overlay(
     let action = action.unwrap_or(DismissAction::Close);
     if !current.id.starts_with("preview-") {
         let now = reminder::now_cn();
+        let snooze_minutes = *state
+            .snooze_minutes
+            .lock()
+            .map_err(|_| "稍后提醒时间设置暂时不可用".to_string())?;
         let mut reminders = state
             .reminders
             .lock()
@@ -1251,7 +1403,7 @@ fn dismiss_overlay(
         match action {
             DismissAction::Snooze => {
                 if let Some(item) = reminders.iter_mut().find(|item| item.id == current.id) {
-                    reminder::snooze(item, now, 30);
+                    reminder::snooze(item, now, snooze_minutes as i64);
                     changed = true;
                 }
             }
@@ -1449,10 +1601,16 @@ pub fn run() {
             overrides_file,
             overlay_position: Mutex::new(settings.overlay_position),
             volume: Mutex::new(settings.volume.min(100)),
+            snooze_minutes: Mutex::new(
+                settings
+                    .snooze_minutes
+                    .clamp(MIN_SNOOZE_MINUTES, MAX_SNOOZE_MINUTES),
+            ),
             countdowns: Mutex::new(countdowns),
             countdowns_file,
             active_countdown: Mutex::new(active_countdown_id),
             countdown_window: Mutex::new(CountdownWindowState::default()),
+            overlay_hit_rects: Mutex::new(Vec::new()),
         })
         .setup(|app| {
             setup_tray(app.handle())?;
@@ -1469,6 +1627,7 @@ pub fn run() {
 
             start_scheduler(app.handle().clone());
             start_countdown_scheduler(app.handle().clone());
+            start_overlay_hit_test(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1483,16 +1642,20 @@ pub fn run() {
             set_overlay_position,
             get_volume,
             set_volume,
+            get_snooze_minutes,
+            set_snooze_minutes,
             get_autostart,
             set_autostart,
             save_reminder,
             set_reminder_enabled,
+            skip_reminder,
             reorder_reminders,
             delete_reminder,
             preview_reminder,
             get_active_overlay,
             open_main_window,
             dismiss_overlay,
+            set_overlay_hit_rects,
             list_countdowns,
             get_active_countdown,
             create_countdown,

@@ -219,6 +219,34 @@ pub fn snooze(reminder: &mut Reminder, now: DateTime<FixedOffset>, minutes: i64)
     reminder.next_trigger_at = (now + Duration::minutes(minutes.max(1))).to_rfc3339();
 }
 
+/// 跳过当前这一次尚未触发的提醒：
+/// - 一次性提醒：标记为停用，保留在列表中
+/// - 每天提醒：跳到下一个计划日期（沿用「仅法定工作日」设置）
+/// - 间隔提醒：从本次计划时间顺延一个间隔周期
+pub fn skip_next(
+    reminder: &mut Reminder,
+    now: DateTime<FixedOffset>,
+) -> Result<(), String> {
+    let scheduled = parse_cn_datetime(&reminder.next_trigger_at)?;
+    let base = if scheduled > now { scheduled } else { now };
+    match reminder.repeat {
+        RepeatKind::Once => {
+            reminder.enabled = false;
+        }
+        RepeatKind::Daily => {
+            let time = parse_time(reminder.time_of_day.as_deref().unwrap_or("09:00"))?;
+            reminder.next_trigger_at =
+                next_daily_after(base, time, reminder.workday_only).to_rfc3339();
+        }
+        RepeatKind::Interval => {
+            let minutes = reminder.interval_minutes.unwrap_or(30).max(1);
+            reminder.next_trigger_at =
+                next_interval_after(base, minutes, reminder.workday_only).to_rfc3339();
+        }
+    }
+    Ok(())
+}
+
 pub fn refresh_if_past(reminder: &mut Reminder, now: DateTime<FixedOffset>) -> Result<(), String> {
     let next = parse_cn_datetime(&reminder.next_trigger_at)?;
     if next > now {
@@ -630,5 +658,47 @@ mod tests {
             parse_cn_datetime(&reminder.next_trigger_at).unwrap(),
             at(2026, 10, 9, 10, 30)
         );
+    }
+
+    #[test]
+    fn skip_next_advances_daily_to_following_day() {
+        let now = at(2026, 10, 9, 8, 0);
+        let mut reminder = Reminder {
+            id: "daily".to_string(),
+            title: "吃药".to_string(),
+            message: String::new(),
+            enabled: true,
+            repeat: RepeatKind::Daily,
+            scheduled_at: None,
+            time_of_day: Some("09:00".to_string()),
+            interval_minutes: None,
+            interval_start_at: None,
+            workday_only: false,
+            next_trigger_at: at(2026, 10, 9, 9, 0).to_rfc3339(),
+            last_triggered_at: None,
+            created_at: at(2026, 10, 1, 9, 0).to_rfc3339(),
+            auto_delete: false,
+        };
+        skip_next(&mut reminder, now).expect("skip");
+        assert_eq!(
+            parse_cn_datetime(&reminder.next_trigger_at).unwrap(),
+            at(2026, 10, 10, 9, 0)
+        );
+    }
+
+    #[test]
+    fn skip_next_advances_interval_by_one_period_and_disables_once() {
+        let now = at(2026, 10, 9, 10, 0);
+        let mut reminder =
+            from_input(&interval_input(None, false), None, now).expect("valid reminder");
+        skip_next(&mut reminder, at(2026, 10, 9, 10, 5)).expect("skip");
+        assert_eq!(
+            parse_cn_datetime(&reminder.next_trigger_at).unwrap(),
+            at(2026, 10, 9, 11, 0)
+        );
+
+        reminder.repeat = RepeatKind::Once;
+        skip_next(&mut reminder, at(2026, 10, 9, 10, 5)).expect("skip once");
+        assert!(!reminder.enabled);
     }
 }

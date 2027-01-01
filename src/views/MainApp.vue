@@ -25,8 +25,11 @@ const error = ref("");
 const success = ref("");
 const editingId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
+const skippingId = ref<string | null>(null);
 const overlayPosition = ref<OverlayPosition>("bottomRight");
 const volume = ref(100);
+const snoozeMinutes = ref(30);
+const savingSnooze = ref(false);
 const autostartEnabled = ref(false);
 const savingAutostart = ref(false);
 const editorOpen = ref(false);
@@ -82,6 +85,18 @@ const positionOptions: Array<{ value: OverlayPosition; label: string }> = [
 const currentPositionLabel = computed(
   () => positionOptions.find((option) => option.value === overlayPosition.value)?.label ?? "右下"
 );
+
+function formatSnoozeLabel(minutes: number) {
+  const value = Math.max(1, Math.round(minutes));
+  if (value === 30) return "半小时后叫我";
+  if (value < 60) return `${value}分钟后叫我`;
+  if (value % 60 === 0) return `${value / 60}小时后叫我`;
+  const hours = Math.floor(value / 60);
+  const rest = value % 60;
+  return `${hours}小时${rest}分钟后叫我`;
+}
+
+const snoozeLabel = computed(() => formatSnoozeLabel(snoozeMinutes.value));
 
 const modalOpen = computed(
   () =>
@@ -200,12 +215,13 @@ function showSuccess(message: string) {
 async function load() {
   error.value = "";
   try {
-    const [items, info, position, overrides, savedVolume, savedAutostart, cdItems, activeCd] = await Promise.all([
+    const [items, info, position, overrides, savedVolume, savedSnooze, savedAutostart, cdItems, activeCd] = await Promise.all([
       invoke<Reminder[]>("list_reminders"),
       invoke<CalendarInfo>("calendar_info"),
       invoke<OverlayPosition>("get_overlay_position"),
       invoke<CalendarOverride[]>("list_calendar_overrides"),
       invoke<number>("get_volume"),
+      invoke<number>("get_snooze_minutes").catch(() => 30),
       invoke<boolean>("get_autostart").catch(() => false),
       invoke<Countdown[]>("list_countdowns"),
       invoke<Countdown | null>("get_active_countdown")
@@ -215,6 +231,7 @@ async function load() {
     overlayPosition.value = position;
     calendarOverrides.value = overrides;
     volume.value = savedVolume;
+    snoozeMinutes.value = savedSnooze;
     autostartEnabled.value = savedAutostart;
     countdowns.value = cdItems;
     activeCountdownId.value = activeCd?.id ?? null;
@@ -330,6 +347,21 @@ async function save() {
     formError.value = String(cause);
   } finally {
     saving.value = false;
+  }
+}
+
+async function skipReminder(reminder: Reminder) {
+  if (skippingId.value || !reminder.enabled) return;
+  error.value = "";
+  skippingId.value = reminder.id;
+  try {
+    await invoke<Reminder>("skip_reminder", { id: reminder.id });
+    await load();
+    showSuccess(reminder.repeat === "once" ? "已跳过本次提醒" : "已跳过本次，下次按计划继续");
+  } catch (cause) {
+    error.value = String(cause);
+  } finally {
+    skippingId.value = null;
   }
 }
 
@@ -489,6 +521,30 @@ async function changeVolume() {
     showSuccess(`提示音音量已调整为 ${value}%`);
   } catch (cause) {
     error.value = String(cause);
+  }
+}
+
+async function changeSnoozeMinutes() {
+  if (savingSnooze.value) return;
+  const value = Math.round(Number(snoozeMinutes.value));
+  if (!Number.isFinite(value) || value < 1 || value > 1440) {
+    error.value = "稍后提醒时间需在 1 到 1440 分钟之间";
+    try {
+      snoozeMinutes.value = await invoke<number>("get_snooze_minutes");
+    } catch {
+      snoozeMinutes.value = 30;
+    }
+    return;
+  }
+  savingSnooze.value = true;
+  error.value = "";
+  try {
+    snoozeMinutes.value = await invoke<number>("set_snooze_minutes", { minutes: value });
+    showSuccess(`稍后提醒时间已设为「${formatSnoozeLabel(snoozeMinutes.value)}」`);
+  } catch (cause) {
+    error.value = String(cause);
+  } finally {
+    savingSnooze.value = false;
   }
 }
 
@@ -1013,9 +1069,18 @@ onUnmounted(() => {
               <div class="reminder-meta">
                 <span>{{ timeOfNext(reminder) }}</span>
                 <span v-if="reminder.workdayOnly" class="meta-dot">仅法定工作日</span>
-                <span v-if="reminder.repeat === 'once' && reminder.autoDelete && !reminder.enabled" class="meta-dot">
+                <span v-if="reminder.repeat === 'once' && reminder.autoDelete && !reminder.enabled && reminder.lastTriggeredAt" class="meta-dot">
                   完成后自动删除
                 </span>
+                <button
+                  type="button"
+                  class="skip-button"
+                  :disabled="!reminder.enabled || skippingId === reminder.id"
+                  :title="reminder.enabled ? '完成当前这次，跳过即将到来的提醒' : '提醒已暂停'"
+                  @click="skipReminder(reminder)"
+                >
+                  {{ skippingId === reminder.id ? '跳过中…' : '跳过本次' }}
+                </button>
               </div>
             </div>
 
@@ -1329,6 +1394,28 @@ onUnmounted(() => {
         </div>
 
         <div class="settings-section">
+          <div class="settings-section-heading">
+            <h3>稍后提醒时间</h3>
+            <span>当前：{{ snoozeLabel }}</span>
+          </div>
+          <div class="snooze-setting-row">
+            <input
+              v-model.number="snoozeMinutes"
+              class="snooze-input"
+              type="number"
+              min="1"
+              max="1440"
+              step="1"
+              aria-label="稍后提醒时间（分钟）"
+              :disabled="savingSnooze"
+              @change="changeSnoozeMinutes"
+            />
+            <span>分钟后提醒</span>
+          </div>
+          <p class="settings-hint">提醒悬浮窗上的「{{ snoozeLabel }}」按钮会按这个时间延后，范围 1–1440 分钟（例如填 60 就是 1 小时后叫我）。</p>
+        </div>
+
+        <div class="settings-section">
           <div class="settings-toggle-row">
             <div>
               <h3>开机启动</h3>
@@ -1414,7 +1501,7 @@ onUnmounted(() => {
             <h3>关于与许可</h3>
           </div>
           <p class="settings-hint">
-            Taskcat v1.0.4 · 依据 MIT 许可开放源码，数据只留在本机。
+            Taskcat v1.0.5 · 依据 MIT 许可开放源码，数据只留在本机。
           </p>
           <button type="button" class="text-button import-link" @click="aboutOpen = true">查看完整说明与第三方声明 →</button>
         </div>
@@ -1454,7 +1541,7 @@ onUnmounted(() => {
 
         <dl class="about-meta">
           <div><dt>应用名称</dt><dd>Taskcat <span class="about-badge">开源</span></dd></div>
-          <div><dt>版本</dt><dd>v1.0.4</dd></div>
+          <div><dt>版本</dt><dd>v1.0.5</dd></div>
           <div><dt>品牌</dt><dd>蓝胖子</dd></div>
           <div><dt>作者</dt><dd>ilpz</dd></div>
           <div><dt>许可</dt><dd>MIT 开源许可（LICENSE / LICENSE.zh-CN.md）</dd></div>

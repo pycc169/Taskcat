@@ -435,6 +435,33 @@ input[type="checkbox"] {
   color: #b24f38;
 }
 
+.skip-button {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 9px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 250, 244, 0.72);
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+}
+
+.skip-button:hover:not(:disabled) {
+  border-color: rgba(204, 111, 77, 0.45);
+  background: #fff6ec;
+  color: var(--accent);
+}
+
+.skip-button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
 .switch {
   width: 37px;
   height: 22px;
@@ -975,6 +1002,38 @@ body.is-dragging-card .drag-handle {
   margin-top: 0;
 }
 
+.snooze-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+
+.snooze-input {
+  width: 92px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 253, 249, 0.86);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.snooze-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(204, 111, 77, 0.14);
+}
+
+.snooze-input:disabled {
+  opacity: 0.6;
+}
+
 .import-link {
   padding: 0;
   font-size: 11px;
@@ -1313,18 +1372,21 @@ body.overlay-body {
 
 .overlay-shell {
   position: relative;
-  width: 100%;
-  height: 100%;
+  width: 440px;
+  height: 360px;
   padding: 8px;
+  transform: scale(0.8);
+  transform-origin: top left;
 }
 
 .overlay-scene {
   position: absolute;
-  left: -5px;
-  bottom: -8px;
-  width: 285px;
-  height: 285px;
+  left: -4px;
+  bottom: -4px;
+  width: 196px;
+  height: 196px;
   pointer-events: none;
+  z-index: 1;
 }
 
 .cat-illustration {
@@ -1368,13 +1430,14 @@ body.overlay-body {
 
 .notice-card {
   position: absolute;
-  right: 7px;
-  top: 15px;
-  width: 296px;
-  min-height: 150px;
-  padding: 22px 22px 20px;
+  right: 5px;
+  top: 10px;
+  z-index: 2;
+  width: 352px;
+  min-height: 226px;
+  padding: 28px 26px 24px;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 22px;
+  border-radius: 24px;
   background:
     radial-gradient(circle at 92% 0%, rgba(232, 173, 92, 0.2), transparent 38%),
     rgba(44, 40, 37, 0.97);
@@ -1387,7 +1450,7 @@ body.overlay-body {
   content: "";
   position: absolute;
   left: -9px;
-  top: 44px;
+  top: 58px;
   width: 18px;
   height: 18px;
   border-radius: 4px;
@@ -1396,25 +1459,25 @@ body.overlay-body {
 }
 
 .notice-eyebrow {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   color: #e8b169;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.14em;
 }
 
 .notice-title {
   margin: 0;
-  font-size: 22px;
+  font-size: 27px;
   line-height: 1.25;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
 .notice-message {
-  margin: 9px 0 0;
-  color: rgba(255, 248, 238, 0.72);
-  font-size: 13px;
+  margin: 11px 0 0;
+  color: rgba(255, 248, 238, 0.76);
+  font-size: 15px;
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1427,18 +1490,18 @@ body.overlay-body {
 .notice-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 14px;
+  gap: 8px;
+  margin-top: 20px;
 }
 
 .notice-action {
-  min-height: 30px;
-  padding: 0 9px;
+  min-height: 38px;
+  padding: 0 13px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   color: #fff8ee;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -1652,7 +1715,9 @@ body.overlay-body {
   .day-pill,
   .ghost-button,
   .checkbox-row,
-  .position-grid {
+  .position-grid,
+  .skip-button,
+  .snooze-input {
     background: rgba(57, 50, 44, 0.86);
   }
 
